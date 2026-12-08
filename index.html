@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nines &amp; Sixes</title>
+<meta name="claude:search" content="Nines & Sixes is a letters and numbers game against the clock. Pick nine letters and find the longest word, or pick six numbers and reach a three-digit target with arithmetic. Play solo or against a bot with ten difficulty levels. Styled like a split-flap departure board; a word game and maths puzzle in the style of TV letters-and-numbers quiz rounds.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: a station departure board. Dark split-flap tiles carry every letter and number; one amber signal colour marks the clock, the target and the main action. Single phone-width column, left aligned. */
+:root{--paper:#E6EBEE;--panel:#F5F7F8;--ink:#141D26;--muted:#56646F;--line:#C3CCD3;--flap:#18222C;--flap-ink:#F3EFE2;--flap-edge:#0B1117;--signal:#F2A900;--signal-ink:#1A1300;--good:#16794C;--bad:#BF3327;
+  --display:"Barlow Condensed","Arial Narrow","Roboto Condensed",Impact,sans-serif;--body:"Barlow",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--paper:#0D1319;--panel:#151D25;--ink:#E7ECEF;--muted:#8E9CA8;--line:#2B3742;--flap:#222E39;--flap-edge:#34424F;--signal:#F7B733;--good:#4CC38A;--bad:#F0705F}}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#0D1319;--panel:#151D25;--ink:#E7ECEF;--muted:#8E9CA8;--line:#2B3742;--flap:#222E39;--flap-edge:#34424F;--signal:#F7B733;--good:#4CC38A;--bad:#F0705F}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--ink);font:400 1rem/1.45 var(--body);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+.app{max-width:30rem;min-height:100%;margin:0 auto;padding:12px 16px 24px;display:flex;flex-direction:column;gap:16px}
+.view{display:flex;flex-direction:column;gap:16px}
+h1,h2,h3,p{margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.wordmark{background:none;border:0;padding:6px 0;font:800 1.15rem/1 var(--display);letter-spacing:.14em;text-transform:uppercase}
+.onhome .wordmark{visibility:hidden}
+.score{display:flex;gap:6px;font:700 1rem/1 var(--display);letter-spacing:.06em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+.score span{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:7px 9px}
+.score b{color:var(--ink);font-weight:800;margin-left:4px}
+.score span{color:var(--muted)}
+/* the tile: one split-flap cell */
+.flap{position:relative;display:grid;place-items:center;margin:0;padding:0;background:var(--flap);color:var(--flap-ink);border:1px solid var(--flap-edge);border-radius:5px;font:800 1.9rem/1 var(--display);text-transform:uppercase;font-variant-numeric:tabular-nums;aspect-ratio:5/7;min-width:0;user-select:none;-webkit-user-select:none}
+.flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:rgba(0,0,0,.5);pointer-events:none}
+.flap.empty{background:transparent;border:1.5px dashed var(--line)}
+.flap.empty::after{display:none}
+.flap.used{opacity:.25}
+.flap.in{animation:flap .34s cubic-bezier(.3,1.5,.5,1) both}
+@keyframes flap{from{transform:perspective(320px) rotateX(-86deg)}to{transform:none}}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:13px 14px;font:700 1.15rem/1.1 var(--display);letter-spacing:.08em;text-transform:uppercase;min-height:48px}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--signal);border-color:var(--signal);color:var(--signal-ink)}
+.btn:disabled{opacity:.4;cursor:default}
+</style>
+<header class="bar onhome" id="bar">
+  <button class="wordmark" id="homeBtn" type="button" aria-label="Nines and Sixes, back to start">Nines &amp; Sixes</button>
+  <div class="score" id="score" aria-live="polite"><span>You<b id="scYou">0</b></span><span id="scBotWrap">Bot<b id="scBot">0</b></span></div>
+</header>
+
+<main>
+
+<style>
+.marquee{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.marquee div{display:flex;gap:5px}
+.marquee .flap{width:calc((100% - 25px)/6);max-width:58px;font-size:clamp(1.9rem,10vw,2.9rem)}
+.marquee .amp{color:var(--signal)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lede{font-size:1.06rem;max-width:34ch;text-wrap:balance}
+.setup{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:6px}
+.setup label{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.setup label span{font:700 .95rem/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.setup output{font:700 1.25rem/1 var(--display);letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.setup input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--signal);height:28px}
+.ends{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-bottom:8px}
+.check{display:flex;align-items:center;gap:10px;font-size:.95rem;padding-top:8px;border-top:1px solid var(--line)}
+.check input{width:20px;height:20px;accent-color:var(--signal)}
+.go{display:grid;gap:10px}
+.go .btn{display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-align:left;padding:16px 16px}
+.go .btn b{font-size:1.5rem;font-weight:800;white-space:nowrap}
+.go .btn small{font:500 .9rem/1.2 var(--body);letter-spacing:0;text-transform:none;text-align:right}
+.rules{border-top:1px solid var(--line);padding-top:12px;font-size:.95rem}
+.rules summary{font:700 1rem/1 var(--display);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;padding:6px 0}
+.rules ul{margin:8px 0 0;padding-left:1.1em;display:grid;gap:6px;color:var(--muted)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:.8rem;color:var(--muted)}
+.link{background:none;border:0;padding:8px 0;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-size:.9rem}
+</style>
+<section class="view" id="home">
+  <div class="marquee" aria-hidden="true">
+    <div><b class="flap in">N</b><b class="flap in" style="animation-delay:.05s">I</b><b class="flap in" style="animation-delay:.1s">N</b><b class="flap in" style="animation-delay:.15s">E</b><b class="flap in" style="animation-delay:.2s">S</b></div>
+    <div><b class="flap in amp" style="animation-delay:.25s">&amp;</b><b class="flap in" style="animation-delay:.3s">S</b><b class="flap in" style="animation-delay:.35s">I</b><b class="flap in" style="animation-delay:.4s">X</b><b class="flap in" style="animation-delay:.45s">E</b><b class="flap in" style="animation-delay:.5s">S</b></div>
+  </div>
+  <h1 class="sr">Nines &amp; Sixes</h1>
+  <p class="lede">Nine letters, six numbers, one clock. Find the longest word or hit the target before time runs out.</p>
+
+  <div class="setup">
+    <label for="clock"><span>Clock</span><output id="clockOut" for="clock">30 seconds</output></label>
+    <input type="range" id="clock" min="10" max="120" step="5" value="30">
+    <label for="level"><span>Opponent</span><output id="levelOut" for="level">Level 5 · Sharp</output></label>
+    <input type="range" id="level" min="0" max="10" step="1" value="5">
+    <div class="ends"><span>Solo</span><span>Easy</span><span>Hard</span></div>
+    <label class="check" for="sound"><input type="checkbox" id="sound" checked> Tick out loud for the last five seconds</label>
+  </div>
+
+  <div class="go">
+    <button class="btn primary" id="playL" type="button"><b>Play letters</b><small id="playLSub">Loading dictionary…</small></button>
+    <button class="btn primary" id="playN" type="button"><b>Play numbers</b><small>6 tiles, hit the target</small></button>
+  </div>
+
+  <details class="rules">
+    <summary>How scoring works</summary>
+    <ul>
+      <li><strong>Letters.</strong> Choose 9 tiles with 3 to 5 vowels. A word scores one point per letter, and a word that uses all nine scores 18. Words need at least 3 letters. A word that is not in the dictionary scores nothing.</li>
+      <li><strong>Numbers.</strong> Choose up to 4 large numbers. Combine tiles with + − × ÷, keeping every result a whole number above zero. Hitting the target scores 10, within 5 scores 7, within 10 scores 5. Your closest result counts.</li>
+      <li><strong>Against the bot.</strong> Only the better answer scores. If you tie, you both score.</li>
+    </ul>
+  </details>
+  <div class="foot">
+    <span>Word lists: SCOWL and an-array-of-english-words.</span>
+    <button class="link" id="resetScore" type="button">Reset scores</button>
+  </div>
+</section>
+
+<style>
+.roundhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.roundhead h2{font:800 1.6rem/1 var(--display);letter-spacing:.1em;text-transform:uppercase}
+.clock{font:800 2.6rem/.85 var(--display);font-variant-numeric:tabular-nums;color:var(--ink)}
+.clock small{font:600 .85rem/1 var(--display);letter-spacing:.12em;color:var(--muted);margin-left:4px}
+.clock.low{color:var(--bad)}
+.timer{height:10px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:-6px}
+.timer i{display:block;height:100%;background:var(--signal);transform-origin:left center}
+.timer i.low{background:var(--bad)}
+.status{min-height:1.45em;color:var(--muted);font-size:.95rem}
+.rack9{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+.rack9 .flap{font-size:clamp(1.5rem,8vw,2.5rem)}
+.rack9.answer .flap{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.rack9.answer .flap::after{display:none}
+.rack9.answer .flap.empty{background:transparent}
+.lab{font:700 .85rem/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:-10px}
+.controls{display:grid;gap:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.9rem;color:var(--muted)}
+.quick button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:9px 14px;font-size:.9rem;min-height:40px}
+.hint{font-size:.9rem;color:var(--muted)}
+/* results */
+.result{display:grid;gap:14px;border-top:2px solid var(--ink);padding-top:14px}
+.verdict{font:800 1.9rem/1 var(--display);letter-spacing:.04em;text-transform:uppercase;text-wrap:balance}
+.rows{display:grid;gap:8px}
+.rrow{display:grid;grid-template-columns:3.6rem 1fr auto;gap:10px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.rrow.win{border-left:5px solid var(--signal)}
+.who{font:700 .85rem/1.5 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.what{font:800 1.55rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.note{display:block;font:500 .88rem/1.35 var(--body);letter-spacing:0;text-transform:none;color:var(--muted);margin-top:4px}
+.note.good{color:var(--good)}.note.bad{color:var(--bad)}
+.pts{font:800 1.55rem/1 var(--display);font-variant-numeric:tabular-nums}
+.pts.zero{color:var(--muted)}
+.steps{margin:6px 0 0;padding:0;list-style:none;font:600 1.05rem/1.5 var(--display);letter-spacing:.04em;color:var(--ink);font-variant-numeric:tabular-nums}
+.best h3{font:700 .85rem/1 var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{font:700 1.05rem/1 var(--display);letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.chips span.rare{border-style:dashed;color:var(--muted)}
+.chips span.short{opacity:.75}
+.nav{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nav .wide{grid-column:1/-1}
+</style>
+<section class="view" id="letters" hidden>
+  <div class="roundhead"><h2>Letters</h2><div class="clock" id="lClock">30<small>SEC</small></div></div>
+  <div class="timer"><i id="lBar"></i></div>
+  <p class="status" id="lStatus" aria-live="polite"></p>
+  <p class="lab" id="lAnsLab" hidden>Your word</p>
+  <div class="rack9 answer" id="lAnswer" hidden></div>
+  <p class="lab" id="lRackLab">Your tiles</p>
+  <div class="rack9" id="lRack"></div>
+
+  <div class="controls" id="lPick">
+    <div class="two">
+      <button class="btn primary" id="pickC" type="button">Consonant</button>
+      <button class="btn primary" id="pickV" type="button">Vowel</button>
+    </div>
+    <div class="quick" id="lQuick"><span>Or deal all nine with</span>
+      <button type="button" data-v="3">3 vowels</button><button type="button" data-v="4">4 vowels</button><button type="button" data-v="5">5 vowels</button>
+    </div>
+  </div>
+  <div class="controls" id="lPlay" hidden>
+    <div class="three">
+      <button class="btn" id="lBack" type="button">Back</button>
+      <button class="btn" id="lClear" type="button">Clear</button>
+      <button class="btn" id="lShuffle" type="button">Shuffle</button>
+    </div>
+    <button class="btn primary" id="lLock" type="button">Lock in</button>
+  </div>
+  <div class="result" id="lResult" hidden></div>
+</section>
+
+<style>
+.targetrow{display:flex;align-items:center;gap:14px}
+.target{display:flex;gap:4px}
+.target .flap{width:44px;font-size:2.5rem;color:var(--signal)}
+.closest{font-size:.95rem;color:var(--muted);line-height:1.3}
+.closest b{display:block;font:800 1.5rem/1 var(--display);color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.closest.hit b{color:var(--good)}
+.rack6{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.rack6 .flap{aspect-ratio:1/1;font-size:clamp(1.35rem,7vw,2.1rem)}
+.rack6 .flap.l4{font-size:clamp(1.05rem,5.4vw,1.6rem)}
+.rack6 .flap.l5{font-size:clamp(.85rem,4.2vw,1.25rem)}
+.rack6 .flap.made{color:var(--signal)}
+.rack6 .flap.sel{outline:3px solid var(--signal);outline-offset:2px}
+.rack6:empty{display:none}
+.ops{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.ops .btn{font-size:1.9rem;padding:6px;min-height:54px}
+.ops .btn.sel{background:var(--signal);border-color:var(--signal);color:var(--signal-ink)}
+.expr{min-height:1.6em;font:700 1.25rem/1.3 var(--display);letter-spacing:.05em;font-variant-numeric:tabular-nums}
+.expr.err{color:var(--bad);font:500 .95rem/1.6 var(--body);letter-spacing:0}
+.expr.idle{color:var(--muted);font:400 .95rem/1.6 var(--body);letter-spacing:0}
+.five{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.five .btn{font-size:1.6rem}
+.ask{font:700 1.3rem/1.1 var(--display);letter-spacing:.06em;text-transform:uppercase}
+</style>
+<section class="view" id="numbers" hidden>
+  <div class="roundhead"><h2>Numbers</h2><div class="clock" id="nClock">30<small>SEC</small></div></div>
+  <div class="timer"><i id="nBar"></i></div>
+  <p class="status" id="nStatus" aria-live="polite"></p>
+  <div class="targetrow">
+    <div><p class="lab" style="margin-bottom:6px">Target</p>
+      <div class="target" id="nTarget" aria-label="Target"><b class="flap">–</b><b class="flap">–</b><b class="flap">–</b></div></div>
+    <div class="closest" id="nClosest"></div>
+  </div>
+  <div class="rack6" id="nTiles"></div>
+  <div class="rack6" id="nMade"></div>
+
+  <div class="controls" id="nPick">
+    <p class="ask">How many large numbers?</p>
+    <div class="five">
+      <button class="btn primary" type="button" data-n="0">0</button><button class="btn primary" type="button" data-n="1">1</button><button class="btn primary" type="button" data-n="2">2</button><button class="btn primary" type="button" data-n="3">3</button><button class="btn primary" type="button" data-n="4">4</button>
+    </div>
+    <p class="hint">Large numbers are 25, 50, 75 and 100. The other tiles are 1 to 10.</p>
+  </div>
+  <div class="controls" id="nPlay" hidden>
+    <div class="ops" id="nOps">
+      <button class="btn" type="button" data-op="+" aria-label="plus">+</button><button class="btn" type="button" data-op="−" aria-label="minus">−</button><button class="btn" type="button" data-op="×" aria-label="times">×</button><button class="btn" type="button" data-op="÷" aria-label="divided by">÷</button>
+    </div>
+    <p class="expr idle" id="nExpr" aria-live="polite"></p>
+    <ol class="steps" id="nSteps"></ol>
+    <div class="three">
+      <button class="btn" id="nUndo" type="button">Undo</button>
+      <button class="btn" id="nReset" type="button">Restart</button>
+      <button class="btn primary" id="nLock" type="button">Lock in</button>
+    </div>
+  </div>
+  <div class="result" id="nResult" hidden></div>
+</section>
+
+</main>
+</div>
+
+<script src="engine.js"></script>
+<script>
+(function () {
+'use strict';
+var E = window.Engine;
+function $(id) { return document.getElementById(id); }
+var reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// ---- saved settings and match score ----
+var S = { clock: 30, level: 5, sound: true, you: 0, bot: 0 };
+var KEY = 'nines-sixes-v1';
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+function restore(extra) {
+  var o = null;
+  try { o = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+  [o, extra].forEach(function (src) {
+    if (!src || typeof src !== 'object') return;
+    if (isFinite(src.clock)) S.clock = Math.min(120, Math.max(10, Math.round(src.clock / 5) * 5));
+    if (isFinite(src.level)) S.level = Math.min(10, Math.max(0, Math.round(src.level)));
+    if (typeof src.sound === 'boolean') S.sound = src.sound;
+    if (isFinite(src.you)) S.you = Math.max(0, Math.round(src.you));
+    if (isFinite(src.bot)) S.bot = Math.max(0, Math.round(src.bot));
+  });
+}
+function botName() { return E.LEVELS[S.level] + ' bot'; }
+
+// ---- sound: short ticks, made on the fly ----
+var ac = null;
+function beep(freq, dur) {
+  if (!S.sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.12, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+function unlockAudio() { if (!S.sound) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) {} }
+
+// ---- views ----
+var round = null, clock = null, pending = [];
+function later(fn, ms) { var id = setTimeout(fn, ms); pending.push(id); return id; }
+function clearPending() { pending.forEach(clearTimeout); pending = []; }
+function show(name) {
+  ['home', 'letters', 'numbers'].forEach(function (v) { $(v).hidden = v !== name; });
+  $('bar').classList.toggle('onhome', name === 'home');
+  window.scrollTo(0, 0);
+}
+function goHome() { stopClock(); clearPending(); round = null; show('home'); }
+function renderScore() {
+  $('scYou').textContent = S.you; $('scBot').textContent = S.bot;
+  $('scBotWrap').hidden = S.level === 0 && S.bot === 0;
+}
+function renderSetup() {
+  $('clock').value = S.clock; $('level').value = S.level; $('sound').checked = S.sound;
+  $('clockOut').textContent = S.clock + ' seconds';
+  $('levelOut').textContent = S.level === 0 ? 'Solo, no opponent' : 'Level ' + S.level + ' · ' + E.LEVELS[S.level];
+  renderScore();
+}
+
+// ---- the clock ----
+function setClockFace(numEl, barEl, sec, frac) {
+  numEl.firstChild.nodeValue = sec;
+  barEl.style.transform = 'scaleX(' + frac + ')';
+  var low = sec <= 5 && frac < 1;
+  numEl.classList.toggle('low', low); barEl.classList.toggle('low', low);
+}
+function startClock(numEl, barEl, onDone) {
+  stopClock();
+  var total = S.clock * 1000, t0 = performance.now(), lastSec = null;
+  clock = { raf: 0 };
+  function frame() {
+    if (!clock) return;
+    var left = Math.max(0, total - (performance.now() - t0)), sec = Math.ceil(left / 1000);
+    if (sec !== lastSec) { lastSec = sec; if (sec <= 5 && sec > 0) beep(880, 0.07); }
+    setClockFace(numEl, barEl, sec, left / total);
+    if (left <= 0) { clock = null; beep(392, 0.4); onDone(); return; }
+    clock.raf = requestAnimationFrame(frame);
+  }
+  frame();
+}
+function stopClock() { if (clock) { cancelAnimationFrame(clock.raf); clock = null; } }
+function botThinking(statusEl) {
+  if (S.level === 0) { statusEl.textContent = ''; return; }
+  statusEl.textContent = botName() + ' is working on it…';
+  later(function () { statusEl.textContent = botName() + ' has locked in.'; }, S.clock * 1000 * (0.35 + Math.random() * 0.5));
+}
+
+// ---- shared result pieces ----
+function row(who, what, note, noteClass, pts, win, extra) {
+  return '<div class="rrow' + (win ? ' win' : '') + '"><span class="who">' + who + '</span><div><span class="what">' + what + '</span>' +
+    '<span class="note ' + (noteClass || '') + '">' + note + '</span>' + (extra || '') + '</div>' +
+    '<span class="pts' + (pts ? '' : ' zero') + '">' + (pts ? '+' + pts : '0') + '</span></div>';
+}
+function verdictText(p, b) {
+  if (S.level === 0) return p ? p + ' point' + (p === 1 ? '' : 's') : 'No score this round';
+  if (p && b) return 'Level. ' + p + ' each';
+  if (p) return 'Your round, ' + p + ' point' + (p === 1 ? '' : 's');
+  if (b) return botName() + ' takes it, ' + b + ' point' + (b === 1 ? '' : 's');
+  return 'Nobody scores';
+}
+var NAV = '<div class="nav"><button class="btn primary" type="button" data-go="L">Letters round</button>' +
+  '<button class="btn primary" type="button" data-go="N">Numbers round</button>' +
+  '<button class="btn wide" type="button" data-go="H">Change clock or opponent</button></div>';
+function stepsHtml(steps) { return steps.length ? '<ol class="steps">' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' : ''; }
+function bank(p, b) { S.you += p; S.bot += b; save(); renderScore(); }
+
+// =====================================================================
+// LETTERS
+// =====================================================================
+var dictState = 'loading';
+function loadDict() {
+  dictState = 'loading'; renderDict();
+  fetch('words.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (tiers) { E.loadWords(tiers); dictState = 'ready'; renderDict(); })
+    .catch(function () { dictState = 'failed'; renderDict(); });
+}
+function renderDict() {
+  $('playLSub').textContent = dictState === 'ready' ? '9 tiles, longest word wins' : dictState === 'loading' ? 'Loading dictionary…' : 'Dictionary did not load. Tap to retry.';
+  $('playL').disabled = dictState === 'loading';
+}
+
+function newLetters() {
+  stopClock(); clearPending(); unlockAudio();
+  round = { type: 'L', phase: 'pick', decks: E.makeDecks(), letters: [], v: 0, c: 0, answer: [], found: [], bot: null, fresh: -1 };
+  show('letters');
+  $('lPick').hidden = false; $('lPlay').hidden = true; $('lResult').hidden = true; $('lQuick').hidden = false;
+  $('lAnswer').hidden = true; $('lAnsLab').hidden = true; $('lRackLab').hidden = false;
+  setClockFace($('lClock'), $('lBar'), S.clock, 1);
+  renderLetters();
+}
+function renderLetters() {
+  var r = round, rack = '', ans = '', i;
+  for (i = 0; i < 9; i++) {
+    if (i < r.letters.length) {
+      var used = r.answer.indexOf(i) >= 0;
+      rack += '<button type="button" class="flap' + (used ? ' used' : '') + (i === r.fresh ? ' in' : '') + '" data-i="' + i + '"' +
+        (r.phase !== 'play' || used ? ' disabled' : '') + ' aria-label="' + r.letters[i] + '">' + r.letters[i] + '</button>';
+    } else rack += '<span class="flap empty"></span>';
+    if (i < r.answer.length) ans += '<button type="button" class="flap" data-p="' + i + '"' + (r.phase !== 'play' ? ' disabled' : '') +
+      ' aria-label="Remove ' + r.letters[r.answer[i]] + '">' + r.letters[r.answer[i]] + '</button>';
+    else ans += '<span class="flap empty"></span>';
+  }
+  $('lRack').innerHTML = rack; $('lAnswer').innerHTML = ans;
+  r.fresh = -1;
+  if (r.phase === 'pick') {
+    $('pickV').disabled = r.v >= 5 || r.letters.length >= 9;
+    $('pickC').disabled = r.c >= 6 || r.letters.length >= 9;
+    var left = 9 - r.letters.length;
+    $('lStatus').textContent = left === 9 ? 'Pick nine letters. You need 3 to 5 vowels.' :
+      left > 0 ? left + ' to go. ' + r.v + ' vowel' + (r.v === 1 ? '' : 's') + ', ' + r.c + ' consonant' + (r.c === 1 ? '' : 's') + ' so far.' : 'Clock starts now.';
+  }
+  if (r.phase === 'play') {
+    var w = currentWord();
+    $('lLock').textContent = w ? 'Lock in ' + w : 'Lock in';
+  }
+}
+function currentWord() { return round.answer.map(function (i) { return round.letters[i]; }).join(''); }
+function pickLetter(kind) {
+  var r = round;
+  if (!r || r.type !== 'L' || r.phase !== 'pick' || r.letters.length >= 9) return;
+  if (kind === 'v' ? r.v >= 5 : r.c >= 6) return;
+  r.letters.push(r.decks[kind].pop()); r[kind]++; r.fresh = r.letters.length - 1;
+  $('lQuick').hidden = true;
+  if (r.letters.length === 9) { r.phase = 'dealt'; renderLetters(); $('lStatus').textContent = 'Clock starts now.'; later(startLetters, 750); }
+  else renderLetters();
+}
+function quickDeal(vowels) {
+  var r = round;
+  if (!r || r.phase !== 'pick' || r.letters.length) return;
+  r.phase = 'dealing'; $('lPick').hidden = true;
+  var order = E.shuffle('vvvvv'.slice(0, vowels).split('').concat('cccccc'.slice(0, 9 - vowels).split('')));
+  order.forEach(function (kind, i) {
+    later(function () {
+      r.letters.push(r.decks[kind].pop()); r[kind]++; r.fresh = i; renderLetters();
+      if (i === 8) { $('lStatus').textContent = 'Clock starts now.'; later(startLetters, 750); }
+    }, reduceMotion ? 0 : 110 * i);
+  });
+}
+function startLetters() {
+  var r = round;
+  r.phase = 'play';
+  r.found = E.findWords(r.letters);
+  r.bot = S.level > 0 ? E.botLetters(r.found, S.level) : null;
+  $('lPick').hidden = true; $('lPlay').hidden = false;
+  $('lAnswer').hidden = false; $('lAnsLab').hidden = false;
+  renderLetters();
+  botThinking($('lStatus'));
+  if (S.level === 0) $('lStatus').textContent = 'Tap tiles to spell your word.';
+  startClock($('lClock'), $('lBar'), finishLetters);
+}
+function finishLetters() {
+  var r = round;
+  if (!r || r.type !== 'L' || r.phase !== 'play') return;
+  stopClock(); clearPending(); r.phase = 'done';
+  var word = currentWord(), valid = word.length >= 3 && E.isWord(word);
+  var pLen = valid ? word.length : 0, bLen = r.bot ? r.bot.w.length : 0, p = 0, b = 0;
+  if (S.level === 0) p = E.scoreLetters(pLen);
+  else if (pLen > bLen) p = E.scoreLetters(pLen);
+  else if (bLen > pLen) b = E.scoreLetters(bLen);
+  else if (pLen) p = b = E.scoreLetters(pLen);
+  bank(p, b);
+  renderLetters();
+  $('lPlay').hidden = true; $('lStatus').textContent = '';
+  var maxLen = r.found.length ? r.found[0].w.length : 0;
+  var note = !word ? 'No word declared' : valid ? word.length + ' letters' + (word.length === maxLen ? ', the longest there was' : '') :
+    word.length < 3 ? 'Words need at least 3 letters' : 'Not in the dictionary';
+  var html = '<p class="verdict">' + verdictText(p, b) + '</p><div class="rows">' +
+    row('You', word || '—', note, !word ? '' : valid ? 'good' : 'bad', p, p > 0);
+  if (S.level > 0) html += row('Bot', r.bot ? r.bot.w : '—', r.bot ? bLen + ' letters' : 'No word found', '', b, b > 0);
+  html += '</div>';
+  if (maxLen) {
+    var top = r.found.filter(function (f) { return f.w.length === maxLen; }).slice(0, 8);
+    var next = r.found.filter(function (f) { return f.w.length === maxLen - 1 && f.t < E.RARE; }).slice(0, Math.max(0, 8 - top.length));
+    var chip = function (f, cls) { return '<span class="' + (f.t >= E.RARE ? 'rare ' : '') + cls + '">' + f.w + '</span>'; };
+    html += '<div class="best"><h3>Longest available · ' + maxLen + ' letters' + (next.length ? ', then ' + (maxLen - 1) : '') + '</h3><p class="chips">' +
+      top.map(function (f) { return chip(f, ''); }).join('') + next.map(function (f) { return chip(f, 'short'); }).join('') + '</p>' +
+      (top.some(function (f) { return f.t >= E.RARE; }) ? '<p class="hint" style="margin-top:8px">Dashed outline marks a rare word.</p>' : '') + '</div>';
+  } else html += '<div class="best"><h3>No words could be made from these tiles</h3></div>';
+  $('lResult').innerHTML = html + NAV; $('lResult').hidden = false;
+  $('lResult').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+}
+function lettersTap(e) {
+  var r = round, t = e.target.closest('button');
+  if (!t || !r || r.phase !== 'play') return;
+  if (t.dataset.i !== undefined) { var i = +t.dataset.i; if (r.answer.indexOf(i) < 0) r.answer.push(i); }
+  else if (t.dataset.p !== undefined) r.answer.splice(+t.dataset.p, 1);
+  renderLetters();
+}
+function shuffleRack() {
+  var r = round; if (!r || r.phase !== 'play') return;
+  var order = E.shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  r.letters = order.map(function (i) { return r.letters[i]; });
+  r.answer = r.answer.map(function (old) { return order.indexOf(old); });
+  renderLetters();
+}
+
+// =====================================================================
+// NUMBERS
+// =====================================================================
+function newNumbers() {
+  stopClock(); clearPending(); unlockAudio();
+  round = { type: 'N', phase: 'pick', nums: [], target: 0, tiles: [], steps: [], a: null, op: null, sol: null, bot: null, nextId: 0, err: '' };
+  show('numbers');
+  $('nPick').hidden = false; $('nPlay').hidden = true; $('nResult').hidden = true;
+  $('nStatus').textContent = 'Six tiles. Choose how many of them are large.';
+  $('nClosest').innerHTML = ''; $('nClosest').className = 'closest';
+  setTarget('–––');
+  setClockFace($('nClock'), $('nBar'), S.clock, 1);
+  renderNumbers(false);
+}
+function setTarget(str) { var cells = $('nTarget').children; for (var i = 0; i < 3; i++) cells[i].textContent = str[i]; }
+function tileHtml(t, fresh) {
+  var len = String(t.v).length, r = round;
+  return '<button type="button" class="flap' + (t.made ? ' made' : '') + (t.used ? ' used' : '') + (r.a === t.id ? ' sel' : '') +
+    (len >= 5 ? ' l5' : len === 4 ? ' l4' : '') + (fresh ? ' in' : '') + '" data-id="' + t.id + '"' +
+    (t.used || r.phase !== 'play' ? ' disabled' : '') + (fresh ? ' style="animation-delay:' + (fresh - 1) * 70 + 'ms"' : '') + '>' + t.v + '</button>';
+}
+function renderNumbers(deal) {
+  var r = round, base = '', made = '', i;
+  if (!r.tiles.length) for (i = 0; i < 6; i++) base += '<span class="flap empty"></span>';
+  r.tiles.forEach(function (t, k) { if (t.made) made += tileHtml(t, t.id === r.freshId ? 1 : 0); else base += tileHtml(t, deal ? k + 1 : 0); });
+  r.freshId = -1;
+  $('nTiles').innerHTML = base; $('nMade').innerHTML = made;
+  if (r.phase !== 'play') return;
+  [].forEach.call($('nOps').children, function (b) { b.classList.toggle('sel', b.dataset.op === r.op); });
+  var ex = $('nExpr'), a = tileById(r.a);
+  if (r.err) { ex.className = 'expr err'; ex.textContent = r.err; }
+  else if (a) { ex.className = 'expr'; ex.textContent = a.v + ' ' + (r.op || '') + (r.op ? ' …' : ''); }
+  else { ex.className = 'expr idle'; ex.textContent = 'Tap a number, an operator, then another number.'; }
+  $('nSteps').innerHTML = r.steps.map(function (s) { return '<li>' + s.text + '</li>'; }).join('');
+  $('nUndo').disabled = $('nReset').disabled = !r.steps.length;
+  var c = closest(), el = $('nClosest');
+  el.className = 'closest' + (c.d === 0 ? ' hit' : '');
+  el.innerHTML = c.d === 0 ? '<b>' + c.v + '</b>On target' : '<b>' + c.v + '</b>Your closest, ' + c.d + ' away';
+}
+function tileById(id) { if (id === null) return null; for (var i = 0; i < round.tiles.length; i++) if (round.tiles[i].id === id) return round.tiles[i]; return null; }
+function closest() {
+  var r = round, best = null;
+  r.tiles.forEach(function (t) { var d = Math.abs(t.v - r.target); if (!best || d < best.d) best = { v: t.v, d: d }; });
+  return best;
+}
+function pickLarge(n) {
+  var r = round;
+  if (!r || r.type !== 'N' || r.phase !== 'pick') return;
+  r.phase = 'dealing';
+  r.nums = E.dealNumbers(n);
+  r.tiles = r.nums.map(function (v) { return { id: r.nextId++, v: v, used: false, made: false }; });
+  r.target = E.randomTarget();
+  $('nPick').hidden = true;
+  $('nStatus').textContent = n + ' large, ' + (6 - n) + ' small. Target coming up.';
+  renderNumbers(true);
+  var spins = reduceMotion ? 0 : 14, k = 0;
+  (function spin() {
+    if (round !== r) return;
+    if (k++ < spins) { setTarget(String(100 + Math.floor(Math.random() * 900))); later(spin, 65); return; }
+    setTarget(String(r.target));
+    later(startNumbers, 500);
+  })();
+}
+function startNumbers() {
+  var r = round;
+  r.sol = E.solveNumbers(r.nums, r.target);
+  r.bot = S.level > 0 ? E.botNumbers(r.sol, S.level) : null;
+  r.phase = 'play';
+  $('nPlay').hidden = false;
+  renderNumbers(false);
+  botThinking($('nStatus'));
+  startClock($('nClock'), $('nBar'), finishNumbers);
+}
+function numbersTap(e) {
+  var r = round, b = e.target.closest('button');
+  if (!b || !r || r.phase !== 'play') return;
+  var t = tileById(+b.dataset.id);
+  if (!t || t.used) return;
+  r.err = '';
+  if (r.a === null || !r.op) r.a = r.a === t.id ? null : t.id;
+  else if (r.a !== t.id) {
+    var x = tileById(r.a), y = t;
+    if ((r.op === '−' || r.op === '÷') && x.v < y.v) { var sw = x; x = y; y = sw; }
+    var res = E.applyOp(x.v, r.op, y.v);
+    if (res.err) { r.err = res.err; r.op = null; }
+    else {
+      x.used = y.used = true;
+      var made = { id: r.nextId++, v: res.v, used: false, made: true };
+      r.tiles.push(made);
+      r.steps.push({ x: x.id, y: y.id, res: made.id, text: x.v + ' ' + r.op + ' ' + y.v + ' = ' + res.v });
+      r.a = made.id; r.op = null; r.freshId = made.id;
+    }
+  }
+  renderNumbers(false);
+}
+function opTap(e) {
+  var r = round, b = e.target.closest('button');
+  if (!b || !r || r.phase !== 'play') return;
+  r.err = '';
+  if (r.a === null) r.err = 'Tap a number first.'; else r.op = r.op === b.dataset.op ? null : b.dataset.op;
+  renderNumbers(false);
+}
+function undoStep() {
+  var r = round; if (!r || r.phase !== 'play' || !r.steps.length) return;
+  var s = r.steps.pop();
+  r.tiles = r.tiles.filter(function (t) { return t.id !== s.res; });
+  tileById(s.x).used = false; tileById(s.y).used = false;
+  r.a = null; r.op = null; r.err = '';
+}
+function finishNumbers() {
+  var r = round;
+  if (!r || r.type !== 'N' || r.phase !== 'play') return;
+  stopClock(); clearPending();
+  var c = closest();
+  r.phase = 'done'; r.a = null; r.op = null;
+  var pPts = E.scoreNumbers(c.d), bPts = r.bot ? E.scoreNumbers(r.bot.d) : 0, p = 0, b = 0;
+  if (S.level === 0) p = pPts;
+  else if (c.d < r.bot.d) p = pPts;
+  else if (r.bot.d < c.d) b = bPts;
+  else { p = pPts; b = bPts; }
+  bank(p, b);
+  renderNumbers(false);
+  $('nPlay').hidden = true; $('nStatus').textContent = 'Target ' + r.target + '.';
+  var away = function (d) { return d === 0 ? 'On target' : d + ' away' + (d > 10 ? ', too far to score' : ''); };
+  // only the steps that lead to the declared number
+  var mine = [];
+  (function trace(v) {
+    for (var i = r.steps.length - 1; i >= 0; i--) {
+      var made = tileById(r.steps[i].res);
+      if (made && made.v === v) { (function walk(step) {
+        [step.x, step.y].forEach(function (id) { r.steps.forEach(function (s) { if (s.res === id) walk(s); }); });
+        if (mine.indexOf(step.text) < 0) mine.push(step.text);
+      })(r.steps[i]); return; }
+    }
+  })(c.v);
+  var html = '<p class="verdict">' + verdictText(p, b) + '</p><div class="rows">' +
+    row('You', c.v, away(c.d), c.d === 0 ? 'good' : c.d > 10 ? 'bad' : '', p, p > 0, stepsHtml(mine));
+  if (r.bot) html += row('Bot', r.bot.v, away(r.bot.d), r.bot.d === 0 ? 'good' : '', b, b > 0, stepsHtml(r.bot.steps));
+  html += '</div>';
+  var best = r.sol.best;
+  if (c.d !== 0 && !(r.bot && r.bot.d === 0)) {
+    html += '<div class="best"><h3>' + (best.d === 0 ? 'One way to hit ' + r.target : r.target + ' cannot be made. Closest is ' + best.v) + '</h3>' + stepsHtml(best.steps) + '</div>';
+  } else if (best.d !== 0) html += '<div class="best"><h3>' + r.target + ' cannot be made exactly</h3></div>';
+  $('nResult').innerHTML = html + NAV; $('nResult').hidden = false;
+  $('nResult').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+// ---- wiring ----
+function start(data) {
+  restore(data && data.S);
+  renderSetup(); loadDict();
+  $('clock').addEventListener('input', function () { S.clock = +this.value; renderSetup(); save(); });
+  $('level').addEventListener('input', function () { S.level = +this.value; renderSetup(); save(); });
+  $('sound').addEventListener('change', function () { S.sound = this.checked; save(); });
+  $('resetScore').addEventListener('click', function () { S.you = 0; S.bot = 0; save(); renderScore(); });
+  $('homeBtn').addEventListener('click', goHome);
+  $('playL').addEventListener('click', function () { if (dictState === 'failed') loadDict(); else if (dictState === 'ready') newLetters(); });
+  $('playN').addEventListener('click', newNumbers);
+  $('pickC').addEventListener('click', function () { pickLetter('c'); });
+  $('pickV').addEventListener('click', function () { pickLetter('v'); });
+  $('lQuick').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) quickDeal(+b.dataset.v); });
+  $('lRack').addEventListener('click', lettersTap);
+  $('lAnswer').addEventListener('click', lettersTap);
+  $('lBack').addEventListener('click', function () { if (round && round.phase === 'play') { round.answer.pop(); renderLetters(); } });
+  $('lClear').addEventListener('click', function () { if (round && round.phase === 'play') { round.answer = []; renderLetters(); } });
+  $('lShuffle').addEventListener('click', shuffleRack);
+  $('lLock').addEventListener('click', finishLetters);
+  $('nPick').addEventListener('click', function (e) { var b = e.target.closest('button[data-n]'); if (b) pickLarge(+b.dataset.n); });
+  $('nTiles').addEventListener('click', numbersTap);
+  $('nMade').addEventListener('click', numbersTap);
+  $('nOps').addEventListener('click', opTap);
+  $('nUndo').addEventListener('click', function () { undoStep(); renderNumbers(false); });
+  $('nReset').addEventListener('click', function () { while (round && round.phase === 'play' && round.steps.length) undoStep(); renderNumbers(false); });
+  $('nLock').addEventListener('click', finishNumbers);
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-go]'); if (!b) return;
+    if (b.dataset.go === 'L') { if (dictState === 'ready') newLetters(); else goHome(); }
+    else if (b.dataset.go === 'N') newNumbers(); else goHome();
+  });
+  // physical keyboard for the letters round
+  document.addEventListener('keydown', function (e) {
+    var r = round;
+    if (!r || r.type !== 'L' || r.phase !== 'play' || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Backspace') { r.answer.pop(); renderLetters(); e.preventDefault(); }
+    else if (e.key === 'Enter') { finishLetters(); e.preventDefault(); }
+    else if (/^[a-zA-Z]$/.test(e.key)) {
+      var ch = e.key.toUpperCase();
+      for (var i = 0; i < 9; i++) if (r.letters[i] === ch && r.answer.indexOf(i) < 0) { r.answer.push(i); renderLetters(); break; }
+    }
+  });
+}
+var hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(function () { return { S: S }; });
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+<!--
+Word list credits.
+SCOWL (Spell Checker Oriented Word Lists), via the wordlist-english package:
+  Copyright 2000-2016 by Kevin Atkinson
+  Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output
+  created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that
+  the above copyright notice appears in all copies and that both that copyright notice and this permission
+  notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of
+  this array for any purpose. It is provided "as is" without express or implied warranty.
+an-array-of-english-words, MIT licence.
+-->
+</body>
+</html>
